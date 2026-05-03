@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coin Crop — Free batch cropping for coin photos | Pikes Peak Numismatics</title>
+<meta name="description" content="Free in-browser tool to batch crop coin photos for eBay, Whatnot, and online listings. Detects and tightly crops coins on plain backgrounds. No uploads, no accounts.">
+<meta property="og:title" content="Coin Crop — Free batch cropping for coin photos">
+<meta property="og:description" content="Drop in coin photos, get tight square crops back. Runs locally in your browser. Free tool by Pikes Peak Numismatics.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='42' fill='%238b5e2a' stroke='%232c1f0f' stroke-width='4'/><text x='50' y='65' font-size='48' text-anchor='middle' fill='%23f5f0e8' font-family='serif' font-weight='bold'>C</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Source+Sans+3:wght@300;400;500&display=swap');
+
+  :root {
+    --cream: #f5f0e8;
+    --warm-white: #faf8f4;
+    --brown-dark: #2c1f0f;
+    --brown-mid: #5c3d1e;
+    --brown-light: #a0784a;
+    --brown-pale: #d4b896;
+    --accent: #8b5e2a;
+    --shadow: rgba(44,31,15,0.12);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Source Sans 3', sans-serif;
+    background: var(--cream);
+    color: var(--brown-dark);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    background: var(--brown-dark);
+    color: var(--cream);
+    padding: 0;
+    border-bottom: 2px solid var(--accent);
+  }
+
+  .header-inner {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .brand h1 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.7rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .beta-tag {
+    display: inline-block;
+    background: var(--accent);
+    color: var(--cream);
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 0.6rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    padding: 3px 8px;
+    border-radius: 2px;
+    transform: translateY(-2px);
+  }
+
+  .brand .tagline {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 300;
+    color: var(--brown-pale);
+    letter-spacing: 0.08em;
+    margin-top: 2px;
+    font-family: 'Cormorant Garamond', serif;
+    font-style: italic;
+  }
+
+  .header-link {
+    color: var(--brown-pale);
+    text-decoration: none;
+    font-size: 0.78rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    font-weight: 500;
+    padding: 8px 14px;
+    border: 1px solid var(--brown-mid);
+    border-radius: 3px;
+    transition: all 0.15s;
+  }
+
+  .header-link:hover {
+    color: var(--cream);
+    border-color: var(--accent);
+    background: rgba(139, 94, 42, 0.15);
+  }
+
+  main {
+    flex: 1;
+    padding: 36px 32px 60px;
+    max-width: 1400px;
+    margin: 0 auto;
+    width: 100%;
+  }
+
+  .intro {
+    margin-bottom: 28px;
+    max-width: 720px;
+  }
+
+  .intro h2 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 2.2rem;
+    font-weight: 600;
+    color: var(--brown-dark);
+    margin-bottom: 10px;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+
+  .intro p {
+    font-size: 1rem;
+    color: var(--brown-mid);
+    line-height: 1.6;
+  }
+
+  .controls {
+    background: var(--warm-white);
+    border: 1px solid var(--brown-pale);
+    border-radius: 4px;
+    padding: 22px 26px;
+    margin-bottom: 22px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  .drop-zone {
+    border: 2px dashed var(--brown-pale);
+    border-radius: 4px;
+    padding: 24px 36px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    flex: 1;
+    min-width: 260px;
+    background: var(--cream);
+  }
+
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: var(--accent);
+    background: #efe9de;
+  }
+
+  .drop-zone p {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.1rem;
+    color: var(--brown-mid);
+    margin-bottom: 4px;
+  }
+
+  .drop-zone small {
+    color: var(--brown-light);
+    font-size: 0.76rem;
+    letter-spacing: 0.04em;
+  }
+
+  #fileInput { display: none; }
+
+  .setting {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 140px;
+  }
+
+  .setting label {
+    font-size: 0.7rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--brown-light);
+    font-weight: 500;
+  }
+
+  .setting input[type=range] {
+    accent-color: var(--accent);
+    width: 100%;
+  }
+
+  .setting .val {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1rem;
+    color: var(--brown-dark);
+    font-weight: 600;
+  }
+
+  .btn {
+    padding: 10px 22px;
+    border: none;
+    border-radius: 3px;
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .btn-primary {
+    background: var(--brown-dark);
+    color: var(--cream);
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--brown-mid); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--brown-mid);
+    border: 1px solid var(--brown-pale);
+  }
+  .btn-secondary:hover { border-color: var(--brown-mid); }
+
+  .status-bar {
+    color: var(--brown-light);
+    padding: 6px 0 14px;
+    min-height: 24px;
+    letter-spacing: 0.03em;
+    font-style: italic;
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1rem;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 14px;
+  }
+
+  .card {
+    background: var(--warm-white);
+    border: 1px solid var(--brown-pale);
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+    transition: box-shadow 0.2s, transform 0.2s;
+  }
+
+  .card:hover {
+    box-shadow: 0 6px 24px var(--shadow);
+    transform: translateY(-1px);
+  }
+
+  .card-img-wrap {
+    aspect-ratio: 1;
+    background:
+      repeating-conic-gradient(#ede6da 0% 25%, #f5f0e8 0% 50%) 50% / 16px 16px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .card-footer {
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    border-top: 1px solid #ede6da;
+    background: var(--warm-white);
+  }
+
+  .card-name {
+    font-size: 0.7rem;
+    color: var(--brown-light);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .card-status {
+    font-size: 0.62rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 2px;
+  }
+  .card-status.ok { color: #4a6a2a; background: #e8f0d8; }
+  .card-status.err { color: #8a2020; background: #f0d8d8; }
+  .card-status.pending { color: var(--brown-light); background: #ede6da; }
+
+  .dl-btn {
+    font-size: 0.62rem;
+    padding: 3px 8px;
+    background: var(--brown-dark);
+    color: var(--cream);
+    border: none;
+    border-radius: 2px;
+    cursor: pointer;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-family: 'Source Sans 3', sans-serif;
+    font-weight: 500;
+  }
+  .dl-btn:hover { background: var(--brown-mid); }
+
+  .processing-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(245,240,232,0.92);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.7rem;
+    color: var(--brown-mid);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-family: 'Source Sans 3', sans-serif;
+  }
+
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid var(--brown-pale);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    margin-right: 8px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .work-canvas { display: none; }
+
+  .info-cards {
+    margin-top: 48px;
+    padding-top: 32px;
+    border-top: 1px solid var(--brown-pale);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 24px;
+  }
+
+  .info-card h3 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.25rem;
+    color: var(--brown-dark);
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+
+  .info-card p {
+    font-size: 0.9rem;
+    color: var(--brown-mid);
+    line-height: 1.55;
+  }
+
+  .info-card a {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px solid var(--brown-pale);
+    transition: border-color 0.15s;
+  }
+
+  .info-card a:hover {
+    border-color: var(--accent);
+  }
+
+  footer {
+    background: var(--warm-white);
+    border-top: 1px solid var(--brown-pale);
+    padding: 0;
+    margin-top: auto;
+  }
+
+  .footer-inner {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    color: var(--brown-light);
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    font-family: 'Cormorant Garamond', serif;
+    font-style: italic;
+  }
+
+  .footer-meta {
+    color: var(--brown-pale);
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    font-style: normal;
+    font-family: 'Source Sans 3', sans-serif;
+  }
+
+  @media (max-width: 600px) {
+    .header-inner, .footer-inner {
+      padding: 16px 20px;
+    }
+    main {
+      padding: 24px 20px 40px;
+    }
+    .intro h2 {
+      font-size: 1.7rem;
+    }
+    .controls {
+      padding: 16px 18px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <h1>Coin Crop <span class="beta-tag">BETA</span></h1>
+      <span class="tagline">A free tool by Pikes Peak Numismatics</span>
+    </div>
+    <a class="header-link" href="https://www.ebay.com/str/pikespeaknumismatics" target="_blank" rel="noopener">eBay Store ↗</a>
+  </div>
+</header>
+
+<main>
+  <section class="intro">
+    <h2>Batch crop your coin photos.</h2>
+    <p>Drop in a folder of coin photos taken on a plain background — get tight, square, eBay-ready crops back. Everything runs locally in your browser. No uploads, no accounts, no watermarks.</p>
+  </section>
+
+  <div class="controls">
+    <div class="drop-zone" id="dropZone">
+      <p>Drop coin photos here, or click to browse</p>
+      <small>JPG · PNG &nbsp;·&nbsp; batch upload supported &nbsp;·&nbsp; runs locally in browser</small>
+      <input type="file" id="fileInput" accept="image/jpeg,image/png" multiple>
+    </div>
+
+    <div class="setting">
+      <label>Padding</label>
+      <input type="range" id="paddingSlider" min="0" max="30" value="8" step="1">
+      <span class="val" id="paddingVal">8%</span>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-primary" id="processBtn" disabled>Crop All</button>
+      <button class="btn btn-secondary" id="downloadAllBtn" style="display:none">Download All</button>
+      <button class="btn btn-secondary" id="clearBtn" style="display:none">Clear</button>
+    </div>
+  </div>
+
+  <div class="status-bar" id="statusBar">No images loaded.</div>
+
+  <div class="grid" id="grid"></div>
+
+  <section class="info-cards">
+    <div class="info-card">
+      <h3>For best results</h3>
+      <p>Shoot on a plain background of any color — paper, fabric, or seamless cardstock. Avoid patterned, textured, or glossy backgrounds where reflections compete with the coin's surface texture. The detection works on any coin shape, color, and lighting condition, including silver, copper, gold, and toned pieces.</p>
+    </div>
+    <div class="info-card">
+      <h3>iPhone HEIC files</h3>
+      <p>This tool reads JPEG and PNG only. To convert HEIC to JPEG: open the files in Preview, select all, then File → Export Selected Images → JPEG. To shoot JPEG going forward: Settings → Camera → Formats → "Most Compatible".</p>
+    </div>
+    <div class="info-card">
+      <h3>Beta software</h3>
+      <p>This tool is in active development and may produce incorrect crops on unusual photos. If a photo crops poorly, please email it to <a href="mailto:lucasgould.co@gmail.com?subject=Coin%20Crop%20bug%20report">lucasgould.co@gmail.com</a> and I'll tune the algorithm. Bug reports with the original photo attached are most helpful.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="footer-inner">
+    <span>Pikes Peak Numismatics · Built by Lucas Gould</span>
+    <span class="footer-meta">Local processing · No uploads · Free forever</span>
+  </div>
+</footer>
+
+<canvas id="workCanvas" class="work-canvas"></canvas>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const processBtn = document.getElementById('processBtn');
+const downloadAllBtn = document.getElementById('downloadAllBtn');
+const clearBtn = document.getElementById('clearBtn');
+const statusBar = document.getElementById('statusBar');
+const grid = document.getElementById('grid');
+const workCanvas = document.getElementById('workCanvas');
+const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+const paddingSlider = document.getElementById('paddingSlider');
+const paddingVal = document.getElementById('paddingVal');
+
+let items = [];
+
+paddingSlider.addEventListener('input', () => {
+  paddingVal.textContent = paddingSlider.value + '%';
+});
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  addFiles([...e.dataTransfer.files]);
+});
+fileInput.addEventListener('change', () => {
+  addFiles([...fileInput.files]);
+  fileInput.value = '';
+});
+
+function addFiles(newFiles) {
+  const imageFiles = newFiles.filter(f => /^image\/(jpe?g|png)$/i.test(f.type) || /\.(jpe?g|png)$/i.test(f.name));
+  imageFiles.forEach(f => {
+    items.push({
+      id: crypto.randomUUID(),
+      file: f,
+      name: f.name,
+      status: 'pending',
+      croppedBlob: null,
+      croppedUrl: null,
+      originalUrl: null
+    });
+  });
+  renderGrid();
+  updateUI();
+}
+
+function updateUI() {
+  const pending = items.filter(i => i.status === 'pending').length;
+  const done = items.filter(i => i.status === 'ok').length;
+  processBtn.disabled = pending === 0;
+  clearBtn.style.display = items.length ? 'inline-block' : 'none';
+  downloadAllBtn.style.display = done > 0 ? 'inline-block' : 'none';
+  if (items.length === 0) {
+    statusBar.textContent = 'No images loaded.';
+  } else {
+    statusBar.textContent = `${items.length} loaded · ${done} cropped · ${pending} pending`;
+  }
+}
+
+function renderGrid() {
+  grid.innerHTML = '';
+  items.forEach(item => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.id = item.id;
+    card.innerHTML = `
+      <div class="card-img-wrap">
+        ${item.croppedUrl
+          ? `<img src="${item.croppedUrl}" alt="${item.name}">`
+          : item.originalUrl
+            ? `<img src="${item.originalUrl}" alt="${item.name}" style="opacity:0.5;filter:grayscale(0.3)">`
+            : ''}
+        ${item.status === 'processing' ? `
+          <div class="processing-overlay">
+            <div class="spinner"></div> Processing
+          </div>` : ''}
+      </div>
+      <div class="card-footer">
+        <span class="card-name" title="${item.name}">${item.name}</span>
+        ${item.status === 'ok'
+          ? `<button class="dl-btn" data-action="download" data-id="${item.id}">Save</button>`
+          : `<span class="card-status ${item.status === 'err' ? 'err' : 'pending'}">${item.status === 'err' ? 'Failed' : 'Pending'}</span>`}
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  items.filter(i => !i.originalUrl).forEach(item => generateThumbnail(item));
+}
+
+async function generateThumbnail(item) {
+  try {
+    const img = await loadImageFromFile(item.file);
+    const tCanvas = document.createElement('canvas');
+    const maxDim = 300;
+    const scale = Math.min(maxDim / img.width, maxDim / img.height, 1);
+    tCanvas.width = img.width * scale;
+    tCanvas.height = img.height * scale;
+    tCanvas.getContext('2d').drawImage(img, 0, 0, tCanvas.width, tCanvas.height);
+    tCanvas.toBlob(blob => {
+      item.originalUrl = URL.createObjectURL(blob);
+      const card = document.querySelector(`.card[data-id="${item.id}"] .card-img-wrap`);
+      if (card && !item.croppedUrl) {
+        card.innerHTML = `<img src="${item.originalUrl}" style="opacity:0.5;filter:grayscale(0.3)">`;
+      }
+    }, 'image/jpeg', 0.7);
+  } catch (e) {
+    // ignore thumbnail errors
+  }
+}
+
+async function loadImageFromFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
+    img.src = url;
+  });
+}
+
+/**
+ * Detect coin in image. Returns {cx, cy, radius} or null.
+ *
+ * Hybrid approach:
+ *  1. Try the fast gradient-blob method (works when background is smooth).
+ *  2. If that produces a low-confidence result, fall back to Hough circle detection
+ *     (slower but works on textured backgrounds, holders, multi-coin scenes, etc).
+ *  3. If both fail, return null and let the caller skip the photo.
+ */
+function detectCoin(imageData) {
+  // Try fast blob detection first
+  let blobResult = null;
+  try {
+    blobResult = detectCoinByBlob(imageData);
+  } catch (e) {
+    console.warn('Blob detection error:', e);
+  }
+  if (blobResult && blobResult.confidence >= 0.7) {
+    return blobResult;
+  }
+
+  // Fallback: Hough circle detection
+  let houghResult = null;
+  try {
+    houghResult = detectCoinByHough(imageData);
+  } catch (e) {
+    console.warn('Hough detection error:', e);
+  }
+  if (houghResult) return houghResult;
+
+  // If Hough also failed, but we had a low-confidence blob result, use it
+  return blobResult;
+}
+
+/**
+ * Fast detection: gradient magnitude + morphological opening + largest blob.
+ * Works well on smooth backgrounds. Confidence is based on aspect ratio
+ * (a real coin should produce a near-square bounding box).
+ */
+function detectCoinByBlob(imageData) {
+  const { data, width: W, height: H } = imageData;
+
+  const gray = new Uint8Array(W * H);
+  for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+    gray[p] = (0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2]) | 0;
+  }
+
+  const STEP = 3;
+  const gradVals = new Uint16Array(W * H);
+  for (let y = STEP; y < H - STEP; y++) {
+    for (let x = STEP; x < W - STEP; x++) {
+      const idx = y * W + x;
+      const gx = Math.abs(gray[idx + STEP] - gray[idx - STEP]);
+      const gy = Math.abs(gray[idx + STEP * W] - gray[idx - STEP * W]);
+      gradVals[idx] = gx + gy;
+    }
+  }
+
+  const gradMask = new Uint8Array(W * H);
+  for (let i = 0; i < gradVals.length; i++) {
+    if (gradVals[i] > 60) gradMask[i] = 1;
+  }
+
+  const eroded = boxErode(gradMask, W, H, 1);
+  const dilated = boxDilate(eroded, W, H, 7);
+
+  const visited = new Uint8Array(W * H);
+  let bestBlob = null;
+  let bestSize = 0;
+
+  for (let y = 0; y < H; y += 3) {
+    for (let x = 0; x < W; x += 3) {
+      const idx = y * W + x;
+      if (dilated[idx] && !visited[idx]) {
+        const stack = [idx];
+        let minX = x, maxX = x, minY = y, maxY = y, size = 0;
+        while (stack.length) {
+          const i = stack.pop();
+          if (visited[i] || !dilated[i]) continue;
+          visited[i] = 1;
+          size++;
+          const py = (i / W) | 0;
+          const px = i - py * W;
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+          if (px > 0) stack.push(i - 1);
+          if (px < W-1) stack.push(i + 1);
+          if (py > 0) stack.push(i - W);
+          if (py < H-1) stack.push(i + W);
+        }
+        if (size > bestSize) {
+          bestSize = size;
+          bestBlob = { minX, maxX, minY, maxY, size };
+        }
+      }
+    }
+  }
+
+  if (!bestBlob || bestSize < 500) return null;
+
+  const { minX, maxX, minY, maxY } = bestBlob;
+  const widthSpan = maxX - minX;
+  const heightSpan = maxY - minY;
+  const aspect = Math.max(widthSpan, heightSpan) / Math.min(widthSpan, heightSpan);
+
+  // Confidence: closer to 1.0 aspect ratio = more coin-like
+  // Also penalize if blob fills nearly entire image (probably background)
+  const fillFraction = bestSize / (W * H);
+  let confidence = Math.max(0, 1 - (aspect - 1) * 1.5);
+  if (fillFraction > 0.6) confidence *= 0.3;  // suspicious if too large
+  if (aspect > 1.5) return null;  // not a coin
+
+  const dilateRadius = 7;
+  const rawRadius = Math.max(widthSpan, heightSpan) / 2;
+  const radius = Math.max(rawRadius - dilateRadius, rawRadius * 0.85);
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+
+  return { cx, cy, radius, confidence };
+}
+
+/**
+ * Hough circle detection. Slower but robust to textured backgrounds.
+ *
+ * Algorithm:
+ *  1. Compute gradient magnitude and direction at every edge pixel.
+ *  2. For each strong edge pixel, vote for the circle centers it could belong to
+ *     (along its gradient direction, at every plausible radius).
+ *  3. Find peaks in the accumulator → these are the most-supported (cx, cy, r) triples.
+ *  4. Score each candidate by what fraction of its perimeter has real edge support.
+ *  5. Among high-scoring candidates, prefer the largest (the coin's outer edge is
+ *     always larger than any internal circular feature).
+ */
+function detectCoinByHough(imageData) {
+  const { data, width: W, height: H } = imageData;
+
+  // Build grayscale
+  const gray = new Uint8Array(W * H);
+  for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+    gray[p] = (0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2]) | 0;
+  }
+
+  // Gaussian blur (simple 5x5 box approximation, applied twice ≈ Gaussian)
+  const blurred = boxBlur(boxBlur(gray, W, H, 2), W, H, 2);
+
+  // Sobel gradients
+  const gx = new Int16Array(W * H);
+  const gy = new Int16Array(W * H);
+  const mag = new Uint16Array(W * H);
+  for (let y = 1; y < H - 1; y++) {
+    for (let x = 1; x < W - 1; x++) {
+      const i = y * W + x;
+      // Sobel X
+      const sx = -blurred[i-W-1] + blurred[i-W+1]
+                 - 2*blurred[i-1] + 2*blurred[i+1]
+                 - blurred[i+W-1] + blurred[i+W+1];
+      // Sobel Y
+      const sy = -blurred[i-W-1] - 2*blurred[i-W] - blurred[i-W+1]
+                 + blurred[i+W-1] + 2*blurred[i+W] + blurred[i+W+1];
+      gx[i] = sx;
+      gy[i] = sy;
+      mag[i] = Math.min(255, (Math.abs(sx) + Math.abs(sy)) >> 2);
+    }
+  }
+
+  // Find threshold for "strong" edges (top quartile)
+  const sorted = [];
+  for (let i = 0; i < mag.length; i += 7) sorted.push(mag[i]);
+  sorted.sort((a, b) => b - a);
+  const edgeThresh = Math.max(20, sorted[Math.floor(sorted.length * 0.15)]);
+
+  // Search radii: from 8% to 60% of min dimension
+  const minDim = Math.min(W, H);
+  const minR = Math.max(20, Math.floor(minDim * 0.08));
+  const maxR = Math.floor(minDim * 0.6);
+  // Use moderate radius step for speed
+  const rStep = Math.max(2, Math.floor((maxR - minR) / 30));
+
+  // Accumulator: 3D voting space (cx, cy, r) — too big to allocate as 3D
+  // Instead, vote per-radius and find peaks per slice, then combine
+  const candidates = [];
+
+  for (let r = minR; r <= maxR; r += rStep) {
+    const acc = new Uint16Array(W * H);
+    for (let y = 1; y < H - 1; y++) {
+      for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x;
+        if (mag[i] < edgeThresh) continue;
+        // Gradient direction
+        const gxv = gx[i], gyv = gy[i];
+        const gmag = Math.sqrt(gxv*gxv + gyv*gyv);
+        if (gmag < 1) continue;
+        const nx = gxv / gmag;
+        const ny = gyv / gmag;
+        // Vote for center along +/- gradient direction
+        const cx1 = (x - r * nx) | 0;
+        const cy1 = (y - r * ny) | 0;
+        if (cx1 >= 0 && cx1 < W && cy1 >= 0 && cy1 < H) acc[cy1 * W + cx1]++;
+        const cx2 = (x + r * nx) | 0;
+        const cy2 = (y + r * ny) | 0;
+        if (cx2 >= 0 && cx2 < W && cy2 >= 0 && cy2 < H) acc[cy2 * W + cx2]++;
+      }
+    }
+    // Find peak in accumulator for this radius
+    let peakVal = 0, peakX = 0, peakY = 0;
+    for (let i = 0; i < acc.length; i++) {
+      if (acc[i] > peakVal) {
+        peakVal = acc[i];
+        peakX = i % W;
+        peakY = (i / W) | 0;
+      }
+    }
+    // Threshold: meaningful peak should be at least proportional to circumference
+    if (peakVal > Math.max(15, r * 0.3)) {
+      candidates.push({ cx: peakX, cy: peakY, r, votes: peakVal });
+    }
+  }
+
+  if (candidates.length === 0) return null;
+
+  // Score each candidate by fraction of perimeter with real edge support
+  const scored = [];
+  for (const c of candidates) {
+    // Skip circles too far off-image
+    const margin = Math.min(c.cx, c.cy, W - c.cx, H - c.cy);
+    if (margin < -c.r * 0.3) continue;
+
+    let edgePoints = 0;
+    let validPoints = 0;
+    const samples = 180;
+    for (let i = 0; i < samples; i++) {
+      const a = (i / samples) * 2 * Math.PI;
+      const sx = (c.cx + c.r * Math.cos(a)) | 0;
+      const sy = (c.cy + c.r * Math.sin(a)) | 0;
+      if (sx >= 0 && sx < W && sy >= 0 && sy < H) {
+        validPoints++;
+        if (mag[sy * W + sx] > 30) edgePoints++;
+      }
+    }
+    if (validPoints < samples * 0.75) continue;
+    const score = edgePoints / validPoints;
+    scored.push({ ...c, score });
+  }
+
+  if (scored.length === 0) return null;
+
+  // Filter to high-quality (score >= 0.65), then pick largest radius
+  const highQ = scored.filter(s => s.score >= 0.65);
+  let chosen;
+  if (highQ.length > 0) {
+    highQ.sort((a, b) => b.r - a.r || b.score - a.score);
+    chosen = highQ[0];
+  } else {
+    scored.sort((a, b) => b.score - a.score);
+    chosen = scored[0];
+  }
+
+  return { cx: chosen.cx, cy: chosen.cy, radius: chosen.r, confidence: chosen.score };
+}
+
+// Simple box blur for use in Hough preprocessing
+function boxBlur(src, W, H, radius) {
+  const tmp = new Uint8Array(W * H);
+  const out = new Uint8Array(W * H);
+  // Horizontal
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(W - 1, x + radius);
+      let sum = 0;
+      for (let xi = x0; xi <= x1; xi++) sum += src[y * W + xi];
+      tmp[y * W + x] = (sum / (x1 - x0 + 1)) | 0;
+    }
+  }
+  // Vertical
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y++) {
+      const y0 = Math.max(0, y - radius);
+      const y1 = Math.min(H - 1, y + radius);
+      let sum = 0;
+      for (let yi = y0; yi <= y1; yi++) sum += tmp[yi * W + x];
+      out[y * W + x] = (sum / (y1 - y0 + 1)) | 0;
+    }
+  }
+  return out;
+}
+
+// Morphological dilation: any pixel within `radius` of a set bit becomes set.
+// Implemented as separable horizontal + vertical passes.
+function boxDilate(mask, W, H, radius) {
+  const tmp = new Uint8Array(W * H);
+  const out = new Uint8Array(W * H);
+  // Horizontal pass
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(W - 1, x + radius);
+      let any = 0;
+      for (let xi = x0; xi <= x1; xi++) {
+        if (mask[y * W + xi]) { any = 1; break; }
+      }
+      tmp[y * W + x] = any;
+    }
+  }
+  // Vertical pass
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y++) {
+      const y0 = Math.max(0, y - radius);
+      const y1 = Math.min(H - 1, y + radius);
+      let any = 0;
+      for (let yi = y0; yi <= y1; yi++) {
+        if (tmp[yi * W + x]) { any = 1; break; }
+      }
+      out[y * W + x] = any;
+    }
+  }
+  return out;
+}
+
+// Morphological erosion: pixel stays set only if ALL neighbors within `radius` are set.
+// Used to remove isolated noise specks before dilation.
+function boxErode(mask, W, H, radius) {
+  const tmp = new Uint8Array(W * H);
+  const out = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(W - 1, x + radius);
+      let all = 1;
+      for (let xi = x0; xi <= x1; xi++) {
+        if (!mask[y * W + xi]) { all = 0; break; }
+      }
+      tmp[y * W + x] = all;
+    }
+  }
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y++) {
+      const y0 = Math.max(0, y - radius);
+      const y1 = Math.min(H - 1, y + radius);
+      let all = 1;
+      for (let yi = y0; yi <= y1; yi++) {
+        if (!tmp[yi * W + x]) { all = 0; break; }
+      }
+      out[y * W + x] = all;
+    }
+  }
+  return out;
+}
+
+async function processItem(item) {
+  item.status = 'processing';
+  renderGrid();
+  try {
+    const img = await loadImageFromFile(item.file);
+
+    const detectMax = 800;
+    const detectScale = Math.min(detectMax / img.width, detectMax / img.height, 1);
+    const dW = Math.round(img.width * detectScale);
+    const dH = Math.round(img.height * detectScale);
+
+    workCanvas.width = dW;
+    workCanvas.height = dH;
+    workCtx.drawImage(img, 0, 0, dW, dH);
+    const imageData = workCtx.getImageData(0, 0, dW, dH);
+
+    const detection = detectCoin(imageData);
+    if (!detection) throw new Error('Coin not detected');
+
+    const cx = detection.cx / detectScale;
+    const cy = detection.cy / detectScale;
+    const radius = detection.radius / detectScale;
+
+    const paddingPct = parseInt(paddingSlider.value) / 100;
+    const half = radius * (1 + paddingPct);
+
+    const sx = Math.round(cx - half);
+    const sy = Math.round(cy - half);
+    const size = Math.round(half * 2);
+
+    workCanvas.width = size;
+    workCanvas.height = size;
+    workCtx.fillStyle = '#ffffff';
+    workCtx.fillRect(0, 0, size, size);
+
+    const clipSx = Math.max(0, sx);
+    const clipSy = Math.max(0, sy);
+    const clipEx = Math.min(img.width, sx + size);
+    const clipEy = Math.min(img.height, sy + size);
+    const clipW = clipEx - clipSx;
+    const clipH = clipEy - clipSy;
+
+    if (clipW > 0 && clipH > 0) {
+      const dx = clipSx - sx;
+      const dy = clipSy - sy;
+      workCtx.drawImage(img, clipSx, clipSy, clipW, clipH, dx, dy, clipW, clipH);
+    }
+
+    const blob = await new Promise((resolve, reject) => {
+      workCanvas.toBlob(b => b ? resolve(b) : reject(new Error('Encode failed')), 'image/jpeg', 0.95);
+    });
+
+    if (item.croppedUrl) URL.revokeObjectURL(item.croppedUrl);
+    item.croppedBlob = blob;
+    item.croppedUrl = URL.createObjectURL(blob);
+    item.status = 'ok';
+  } catch (e) {
+    console.error(e);
+    item.status = 'err';
+    item.errorMsg = e.message;
+  }
+}
+
+processBtn.addEventListener('click', async () => {
+  processBtn.disabled = true;
+  const pending = items.filter(i => i.status === 'pending' || i.status === 'err');
+  const total = pending.length;
+  let completed = 0;
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < pending.length) {
+      const idx = cursor++;
+      const item = pending[idx];
+      await processItem(item);
+      completed++;
+      statusBar.textContent = `Processing ${completed} of ${total}…`;
+      renderGrid();
+      updateUI();
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
+
+  const CONCURRENCY = 4;
+  const workers = Array.from({ length: Math.min(CONCURRENCY, pending.length) }, () => worker());
+  await Promise.all(workers);
+
+  const ok = items.filter(i => i.status === 'ok').length;
+  const err = items.filter(i => i.status === 'err').length;
+  statusBar.textContent = `Finished. ${ok} cropped${err ? `, ${err} failed` : ''}.`;
+  updateUI();
+});
+
+clearBtn.addEventListener('click', () => {
+  items.forEach(item => {
+    if (item.croppedUrl) URL.revokeObjectURL(item.croppedUrl);
+    if (item.originalUrl) URL.revokeObjectURL(item.originalUrl);
+  });
+  items = [];
+  renderGrid();
+  updateUI();
+});
+
+grid.addEventListener('click', e => {
+  const btn = e.target.closest('[data-action="download"]');
+  if (!btn) return;
+  const item = items.find(i => i.id === btn.dataset.id);
+  if (!item || !item.croppedBlob) return;
+  downloadBlob(item.croppedBlob, deriveOutputName(item.name));
+});
+
+function deriveOutputName(name) {
+  const stem = name.replace(/\.[^.]+$/, '');
+  return stem + '_cropped.jpg';
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+downloadAllBtn.addEventListener('click', async () => {
+  const done = items.filter(i => i.status === 'ok' && i.croppedBlob);
+  if (done.length === 0) return;
+
+  const originalText = downloadAllBtn.textContent;
+  downloadAllBtn.disabled = true;
+  downloadAllBtn.textContent = 'Packaging…';
+
+  try {
+    const zip = new JSZip();
+    const folder = zip.folder('coin-crop-cropped');
+
+    for (const item of done) {
+      const filename = deriveOutputName(item.name);
+      folder.file(filename, item.croppedBlob);
+    }
+
+    const zipBlob = await zip.generateAsync({
+      type: 'blob',
+      compression: 'STORE'  // JPGs are already compressed; STORE is much faster
+    });
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadBlob(zipBlob, `coin-crop-${stamp}.zip`);
+  } catch (e) {
+    console.error('Zip error:', e);
+    statusBar.textContent = 'Failed to package downloads. Try downloading individually.';
+  } finally {
+    downloadAllBtn.disabled = false;
+    downloadAllBtn.textContent = originalText;
+  }
+});
+</script>
+</body>
+</html>
